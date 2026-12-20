@@ -196,6 +196,14 @@
     S.plan.breaks = (SH.breaks || []).map((b) => ({ from: at(b.at), to: at(b.at) + b.minutes, minutes: b.minutes }));
     // paquetes de la carga de la noche descargados en este turno (se quedan en la playa)
     S.held = 0;
+    // Plan por horas: a ciertas horas el equipo de noche cambia de puesto (p. ej. al acabar los camiones,
+    // la gente de carros pasa a stow). Cada cambio mueve personas de un proceso a otro, así que se suma
+    // a lo que haya: a la plantilla del escenario y a los cambios a mano.
+    S.plan.slots = (SH.slots || []).map((x) => ({ at: at(x.at), moves: (x.moves || []).map((m) => ({ ...m })), note: x.note || "", done: false }))
+      .sort((a, b) => a.at - b.at);
+    // las horas del turno se cuentan desde que entra el equipo de noche: 1ª hora, 2ª hora...
+    S.plan.hourStart = S.plan.sortStart;
+    S.hourMin = []; S.hourStaff = [];
 
     // Plantilla con nombre: quién está en cada proceso (opts.crew = false la desactiva)
     const crew = DSCrew && opts.crew !== false ? DSCrew.create(L, S, { seed: opts.seed }) : null;
@@ -504,6 +512,21 @@
     // pero deja pasar todo lo que da de sí en el paso aunque sea más de 3 paquetes
     const cap = (acc, add) => Math.min(acc + add, Math.max(3, add + 1));
 
+    // Aplica los movimientos de un cambio de franja a un reparto (nadie deja un proceso vacío)
+    const SORT_KEYS = ["receive", "induct", "stow", "ps"];
+    function moveStaff(staff, moves) {
+      const st = { ...staff };
+      for (const m of moves || []) {
+        if (!SORT_KEYS.includes(m.from) || !SORT_KEYS.includes(m.to) || m.from === m.to) continue;
+        const n = Math.max(0, Math.min(m.n || 0, (st[m.from] || 0) - 1));
+        st[m.from] -= n; st[m.to] = (st[m.to] || 0) + n;
+      }
+      return st;
+    }
+    // Hora del turno (0 = 1ª hora) en el minuto t; negativa antes de que entre el equipo de noche
+    const hourOf = (t) => Math.floor((t - S.plan.hourStart) / 60);
+    const hourName = (h) => `${h + 1}ª hora`;
+
     // ── Paso de simulación (dt en minutos simulados) ──────
     function step(dt) {
       dt = dt || DT;
@@ -516,6 +539,19 @@
         const b = S.plan.breaks.find((x) => S.t >= x.from - 1 && S.t <= x.to + 1);
         if (brk) log(`Descanso del equipo de noche hasta las ${clock(L, b ? b.to : S.t)}: el sort se para`, "warn");
         else log("Fin del descanso: el sort sigue", "out");
+      }
+      // Plan por horas: cambios de puesto programados
+      for (const sl of S.plan.slots) {
+        if (sl.done || S.t < sl.at) continue;
+        sl.done = true;
+        if (S.sortDoneAt != null) continue;  // con el sort acabado ya no hace falta mover a nadie
+        apply({ type: "staff", staff: moveStaff(S.staff, sl.moves), why: `Plan por horas, ${clock(L, sl.at)}${sl.note ? " (" + sl.note + ")" : ""}` });
+      }
+      // Cambio de hora: se apunta con qué plantilla empieza y se avisa (la app puede pararse aquí)
+      const hNow = hourOf(S.t);
+      if (hNow >= 0 && !S.hourStaff[hNow] && !S.over) {
+        S.hourStaff[hNow] = { ...S.staff };
+        if (hNow > 0) hooks.fx("hour", { h: hNow - 1, next: hNow });
       }
 
       // Camiones del plan: llegan a la puerta a su hora, pasan el check-in y atracan si hay muelle libre
@@ -712,7 +748,11 @@
       for (const k of ["dock", "yard"]) if (on[k] && !S.staff[k]) S.noMarshal[k] += dt;
       // el dock marshall acaba cuando ha atracado y se ha descargado el último camión del plan
       if (S.dockDoneAt == null && S.t > S.plan.firstTruck && S.plan.trucks.every((x) => x.state === "docked") && !S.gate.length && !S.trucks.some((t) => t.units > 0)) S.dockDoneAt = S.t;
-      for (const k in active) if (active[k]) { S.procMin[k] = (S.procMin[k] || 0) + S.staff[k] * dt; S.laborMin += S.staff[k] * dt; }
+      const HM = hNow >= 0 ? (S.hourMin[hNow] || (S.hourMin[hNow] = {})) : null;
+      for (const k in active) if (active[k]) {
+        S.procMin[k] = (S.procMin[k] || 0) + S.staff[k] * dt; S.laborMin += S.staff[k] * dt;
+        if (HM) HM[k] = (HM[k] || 0) + S.staff[k] * dt;
+      }
       if (crew) crew.tick(active, dt);
       if (Math.floor(S.t / 10) !== Math.floor((S.t - dt) / 10)) {
         // vuelve poco a poco hacia el 97% (nadie rinde al 100% todo el turno) con algo de ruido
@@ -734,7 +774,7 @@
       if (S.t - S.lastMinute >= 1) {
         S.lastMinute = Math.floor(S.t);
         trim(S.stowLog, 6000);
-        S.history.push({ t: S.lastMinute, plant: S.received - S.dispatched, stow: stowRate(), sorted: S.sorted, plan: planAt(S.lastMinute) });
+        S.history.push({ t: S.lastMinute, plant: S.received - S.dispatched, stow: stowRate(), sorted: S.sorted, plan: planAt(S.lastMinute), unsorted: S.unsorted, received: S.received });
         trim(S.history, 1200);
       }
     }
@@ -851,13 +891,22 @@
       staff = staff || S.staff; f = f || factors(staff);
       const fd = feeds(staff, f), list = fd.list;
       const remaining = S.unsorted + list.reduce((s, x) => s + x.left, 0);
-      const cap = capOverride || sortCap(staff, f);
-      let backlog = S.unsorted, t = S.t, last = S.t;
-      while (list.some((x) => x.left > 0) || backlog > 0.5) {
+      // Dos tramos: carros + inducción meten paquetes en el conveyor y stow los vacía. La cola de stow hace de
+      // colchón, así que pasar gente de inducción a stow cuando ya hay cola adelanta el sort aunque baje la inducción.
+      const caps = (s2) => { const c = capacity(s2, f); return { up: Math.min(c.receive * FLOW.receive, c.induct * FLOW.induct) / 60, stow: (c.stow * FLOW.stow) / 60 }; };
+      let cp = capOverride ? { up: capOverride, stow: capOverride } : caps(staff);
+      // los cambios del plan por horas que faltan cambian la capacidad a su hora (salvo con una capacidad fija)
+      const fut = capOverride || flatCrew ? [] : S.plan.slots.filter((x) => !x.done && x.at > S.t);
+      let st = staff;
+      const q0 = Math.min(S.unsorted, S.aisles.reduce((n, a) => n + a.queue.length, 0) + S.transit.filter((tr) => tr.dest === "aisle").length);
+      let up = S.unsorted - q0, q = q0, t = S.t, last = S.t;
+      while (list.some((x) => x.left > 0) || up + q > 0.5) {
+        while (fut.length && fut[0].at <= t) { st = moveStaff(st, fut.shift().moves); cp = caps(st); }
         // antes de que entre el equipo y en el descanso no se descarga ni se clasifica
         if (!sortIdle(t)) {
-          for (const x of list) if (x.left > 0 && x.from <= t) { const n = Math.min(x.left, fd.unload); x.left -= n; backlog += n; last = t + 1; }
-          backlog = Math.max(0, backlog - cap);
+          for (const x of list) if (x.left > 0 && x.from <= t) { const n = Math.min(x.left, fd.unload); x.left -= n; up += n; last = t + 1; }
+          const mv = Math.min(up, cp.up); up -= mv; q += mv;
+          q = Math.max(0, q - cp.stow);
         }
         t += 1;
         if (t - S.t > 1440) break;
@@ -867,7 +916,7 @@
       if (remaining) {
         const arr = new Float64Array(Math.max(horizon(), Math.ceil(end - S.t) + 60));
         psSortArrivals(arr, remaining, end);
-        const i = Math.min(arr.length - 1, Math.ceil(end - S.t)), done = psQueue(arr, (capacity(staff, f).ps * FLOW.ps) / 60);
+        const i = Math.min(arr.length - 1, Math.ceil(end - S.t)), done = psQueue(arr, (capacity(st, f).ps * FLOW.ps) / 60);
         psDelay = Math.max(0, done[i] - i);
         end += psDelay;
       }
@@ -943,7 +992,13 @@
     // Plantilla mínima para cerrar el sort con margen antes del corte, sacar las oleadas a tiempo y sin rollover
     // de problem solve. Usa el rendimiento medio de una noche con el equipo habitual (no el del momento ni el de
     // quién está hoy), para que no baile con el ruido.
+    // La plantilla mínima es un reparto fijo para todo el turno: se calcula sin el plan por horas
+    let flatCrew = false;
     function crewNeeded(margin) {
+      flatCrew = true;
+      try { return crewNeededFlat(margin); } finally { flatCrew = false; }
+    }
+    function crewNeededFlat(margin) {
       margin = margin == null ? 15 : margin;
       const target = S.plan.cutoff - margin, sortDone = S.sortDoneAt != null;
       // el menor n que cumple, buscando de 1 a 60
@@ -1103,6 +1158,39 @@
       return n * workBetween(S.sortDoneAt, S.over ? S.plan.nightEnd : Math.min(S.t, S.plan.nightEnd));
     }
 
+    // Resumen hora a hora del turno, desde que entra el equipo de noche (1ª hora, 2ª hora...):
+    // plantilla con la que empezó cada hora, paquetes de cada proceso, UPH por persona y cómo iba frente al plan.
+    function hours() {
+      const out = [], last = hourOf(S.over ? S.endAt - 0.01 : S.t), flow = (k, a, b) => { let n = 0; for (let m = a; m < b; m++) n += S.flow[k][m] || 0; return n; };
+      const histAt = (t) => { for (let i = S.history.length - 1; i >= 0; i--) if (S.history[i].t <= t) return S.history[i]; return null; };
+      for (let h = 0; h <= last; h++) {
+        const from = S.plan.hourStart + h * 60, to = from + 60, end = Math.min(to, S.t), live = S.t < to;
+        const units = {}, uph = {}, min = S.hourMin[h] || {};
+        for (const k of ["receive", "induct", "stow", "pick", "ps"]) {
+          units[k] = flow(k, Math.floor(from), Math.floor(end));
+          uph[k] = min[k] > 30 ? units[k] / (min[k] / 60) : null;
+        }
+        const hs = histAt(end), worked = workBetween(from, end);
+        const slots = S.plan.slots.filter((x) => x.at >= from && x.at < to);
+        out.push({ h, name: hourName(h), from, to, live, worked, staff: S.hourStaff[h] || { ...S.staff }, units, uph, slots,
+          sorted: hs ? hs.sorted : 0, plan: planAt(end), unsorted: hs ? hs.unsorted : null, received: hs ? hs.received : 0,
+          sortOn: from < (S.sortDoneAt == null ? Infinity : S.sortDoneAt) });
+      }
+      return out;
+    }
+    // Cambios del plan por horas que aún no se han hecho (se pueden añadir o quitar durante el turno)
+    function addSlot(sl) {
+      const t = typeof sl.at === "number" ? sl.at : at(sl.at);
+      if (t <= S.t) return "Esa hora ya ha pasado";
+      S.plan.slots.push({ at: t, moves: sl.moves.map((m) => ({ ...m })), note: sl.note || "", done: false });
+      S.plan.slots.sort((a, b) => a.at - b.at);
+    }
+    function removeSlot(i) {
+      const sl = S.plan.slots[i];
+      if (!sl || sl.done) return "Ese cambio ya se ha hecho";
+      S.plan.slots.splice(i, 1);
+    }
+
     // Métricas del turno
     function metrics() {
       const out = S.routes.filter((r) => r.dispatched);
@@ -1156,6 +1244,8 @@
           log(`${a.why || "Cambio de plantilla"}: ${txt}`, a.why ? "out" : "warn");
           return;
         }
+        case "slot": return addSlot(a.slot);
+        case "unslot": return removeSlot(a.i);
         case "truck": return addTruck();
         case "van": return callVan(a.route ? S.routes[a.route - 1] : null);
         case "auto": S.auto = !!a.on; return;
@@ -1186,12 +1276,14 @@
     return {
       S, L, SH, geo, posOf, step, freePad, laneOf, stagingCount, heldCount, rate, loads, stowRate, inPlantCount,
       toPick, forecast, metrics, planAt, onBreak, workBetween, sortCap, at, waveForecast, hourRate, log, crewNeeded, advise,
-      capacity, bottleneck, factors, laborLeft, whatIf, marshalsOn, summary, apply, spec, pf, VEH,
+      capacity, bottleneck, factors, laborLeft, whatIf, marshalsOn, summary, apply, spec, pf, VEH, hours, hourOf, hourName, moveStaff,
       // acciones (quedan apuntadas para poder repetir la partida)
       addTruck: () => act({ type: "truck" }),
       callVan: (route) => act({ type: "van", route: route ? route.n : null }),
       setStaff: (staff, why) => act({ type: "staff", staff, why }),
       setAuto: (on) => act({ type: "auto", on: !!on }),
+      addSlot: (slot) => act({ type: "slot", slot }),
+      removeSlot: (i) => act({ type: "unslot", i }),
       moveWorker: (id, to) => act({ type: "move", id, to: to || null }),
       clock: (t) => clock(L, t),
     };

@@ -39,7 +39,7 @@
 
   const st = {
     base: null, ia: null, modo: "ia", fam: "todas", metrica: "entrega", cond: { ...R.NORMAL }, escenario: "normal",
-    pred: null, res: null, sel: null, hover: null, dia: null, t: 390, simulando: false, semilla: 1, velocidad: 15, ruta: null, retrasos: null, calles: [], zoom: 1, foco: null, siguiendo: false,
+    pred: null, res: null, sel: null, hover: null, dia: null, t: 450, simulando: false, semilla: 1, velocidad: 15, ruta: null, retrasos: null, calles: [], zoom: 1, foco: null, siguiendo: false,
     paths: [], proj: null, w: 0, h: 0, dpr: 1, desde: null,
   };
   const familias = () => (st.fam === "todas" ? FAMS : [st.fam]);
@@ -416,7 +416,7 @@
       return { r, k, partes, ida: polilinea(r.camino, primera), vuelta };
     });
     const fin = Math.max(...res.rutas.map((r) => r.vuelta || 0), 900);
-    st.dia = { res, rutas, inicio: Math.min(...res.rutas.map((r) => r.oleada), 390) - 15, fin: Math.min(1260, Math.ceil(fin / 10) * 10), avance: [] };
+    st.dia = { res, rutas, inicio: Math.min(...res.rutas.map((r) => r.oleada), 450) - 15, fin: Math.min(1260, Math.ceil(fin / 10) * 10), avance: [] };
     st.dia.curva = curvaFlota(st.dia);
     st.t = st.dia.inicio;
     if (st.ruta && !res.rutas.some((r) => r.id === st.ruta)) st.ruta = null;

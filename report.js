@@ -113,6 +113,24 @@
     }
     for (const pt of S.plan.trucks) if (pt.eta !== pt.at) bad.push(`El camión ${pt.id} llegó ${pt.delay} min tarde (${clock(pt.eta)} en vez de ${clock(pt.at)}).`);
 
+    // Hora a hora (desde que entra el equipo de noche): dónde se ganó y dónde se perdió tiempo en el sort
+    const hours = E.hours ? E.hours().filter((h) => !h.live || S.over) : [];
+    const sortHours = hours.filter((h) => h.sortOn && h.worked >= 40 && h.units.stow > 0 && h.to <= (sortEnd == null ? Infinity : sortEnd + 15));
+    let prevUns = 0;
+    const evo = sortHours.map((h) => { const grow = (h.unsorted || 0) - prevUns; prevUns = h.unsorted || 0; return { h, grow, ratio: h.uph.stow == null ? null : h.uph.stow / L.stow.uph }; });
+    const span = (h) => `${h.name} (${clock(h.from)}–${clock(h.to)})`;
+    // franja en la que más se acumuló sin clasificar con stow a buen ritmo: ahí faltaba gente en stow
+    const pile = evo.filter((x) => x.ratio != null && x.ratio >= 0.9 && x.grow > 1500).sort((a, b) => b.grow - a.grow)[0];
+    if (pile) bad.push(`En la ${span(pile.h)} se acumularon ${n0(pile.grow)} paquetes sin clasificar con stow a buen ritmo (${Math.round(pile.h.uph.stow)} UPH): en esa franja faltaba gente en stow. Mueve gente de carros o inducción a stow a esa hora en el plan por horas.`);
+    // franja en la que stow rindió poco sin cola: esperaba paquetes, sobraba gente
+    // (la 1ª hora no cuenta: al arrancar el conveyor va vacío y es normal que stow espere)
+    const idle = evo.filter((x) => x.h.h > 0 && x.ratio != null && x.ratio < 0.85 && x !== pile).sort((a, b) => a.ratio - b.ratio)[0];
+    if (idle) bad.push(`En la ${span(idle.h)} stow se quedó en el ${pct(idle.ratio)} de su objetivo (${Math.round(idle.h.uph.stow)} UPH): esperaba paquetes, así que en esa franja sobraba gente en stow y podía estar en carros o inducción.`);
+    const doneSlots = S.plan.slots ? S.plan.slots.filter((x) => x.done && x.at <= (sortEnd ?? S.t)) : [];
+    if (doneSlots.length) good.push(`El plan por horas cambió de puesto a ${doneSlots.reduce((n, x) => n + x.moves.reduce((a, mv) => a + mv.n, 0), 0)} personas a lo largo de la noche (${doneSlots.map((x) => clock(x.at)).join(", ")}).`);
+    const best = evo.filter((x) => x.ratio != null).sort((a, b) => b.h.units.stow - a.h.units.stow)[0];
+    if (best && best.ratio >= 0.95) good.push(`La mejor hora del sort fue la ${span(best.h)}: ${n0(best.h.units.stow)} paquetes a sacas con ${best.h.staff.stow} en stow (${Math.round(best.h.uph.stow)} UPH).`);
+
     const cycle = m.cycle.map((c) => ({ name: CYCLE[c.key], min: c.min }));
     // lo que el mapa de Cádiz necesita para seguir el día en la calle: paquetes que salieron y retraso medio de las oleadas
     const salidas = waves.filter((w) => w.depart != null);
@@ -123,7 +141,7 @@
       // minutos de retraso de cada oleada, para que en el mapa las furgonetas salgan a la misma hora
       oleadas: waves.map((w) => (w.depart == null ? "" : Math.max(0, Math.round(w.depart - w.deadline)))),
     };
-    return { scenario: sc ? sc.name : "Turno", seed: sc ? sc.seed : null, over: S.over, now: clock(S.t), kpis, procs, waves, cycle, quality: q, good, bad, clock, people, reparto };
+    return { scenario: sc ? sc.name : "Turno", seed: sc ? sc.seed : null, over: S.over, now: clock(S.t), kpis, procs, waves, cycle, quality: q, good, bad, clock, people, reparto, hours, volume: S.plan.volume };
   }
 
   // Enlace al mapa de reparto en Cádiz con el resultado del turno: se abre simulando el reparto
@@ -139,6 +157,8 @@
     for (const [k, v, sub] of r.kpis) rows.push(["KPI", k, v, sub || ""]);
     for (const p of r.procs) rows.push(["Proceso", p.name, p.uph == null ? "" : Math.round(p.uph), `objetivo ${p.target} UPH · ${p.staff} personas (mínimo ${p.need == null ? "—" : p.need}) · ${p.units} paquetes`]);
     for (const w of r.waves) rows.push(["Oleada", "O" + w.n, r.clock(w.depart), `límite ${r.clock(w.deadline)} · ${w.late} de ${w.routes} rutas tarde`]);
+    for (const h of r.hours || []) rows.push(["Hora", `${h.name} ${r.clock(h.from)}-${r.clock(h.to)}`, h.units.stow,
+      `a sacas · ${h.uph.stow == null ? "—" : Math.round(h.uph.stow)} UPH stow · plantilla carros ${h.staff.receive}, inducción ${h.staff.induct}, stow ${h.staff.stow}, PS ${h.staff.ps} · inducidos ${h.units.induct} · pick ${h.units.pick} · clasificados ${h.sorted} (plan ${h.plan})`]);
     for (const c of r.cycle) rows.push(["Tiempo de ciclo", c.name, c.min == null ? "" : dec(c.min), "minutos"]);
     for (const g of r.good) rows.push(["Bien", "", g, ""]);
     for (const b of r.bad) rows.push(["A mejorar", "", b, ""]);
@@ -152,6 +172,11 @@
       <td class="${p.ratio == null ? "" : p.ratio >= 0.95 ? "is-ok" : p.ratio >= 0.85 ? "is-warn" : "is-bad"}">${p.ratio == null ? "—" : pct(p.ratio)}</td></tr>`).join("");
     const waves = r.waves.map((w) => `<tr><td>O${w.n}</td><td>${w.routes}</td><td>${r.clock(w.at)}–${r.clock(w.deadline)}</td><td class="${w.late ? "is-bad" : "is-ok"}">${r.clock(w.depart)}</td><td>${w.late}</td></tr>`).join("");
     const list = (a, empty) => (a.length ? a.map((x) => `<li>${esc(x)}</li>`).join("") : `<li class="ds-hint">${empty}</li>`);
+    const hrows = (r.hours || []).filter((h) => h.units.stow || h.units.induct || h.units.pick).map((h) => {
+      const diff = h.sorted - h.plan, cls = !h.sortOn ? "" : diff >= -0.03 * r.volume ? "is-ok" : diff >= -0.1 * r.volume ? "is-warn" : "is-bad";
+      return `<tr><td>${h.name} <small>${r.clock(h.from)}</small></td><td>${h.staff.receive} · ${h.staff.induct} · ${h.staff.stow} · ${h.staff.ps}</td><td>${n0(h.units.induct)}</td><td>${n0(h.units.stow)}</td>
+        <td>${h.uph.stow == null ? "—" : Math.round(h.uph.stow)}</td><td>${n0(h.units.pick)}</td><td class="${cls}">${h.sortOn ? (diff > 0 ? "+" : diff < 0 ? "−" : "") + n0(Math.abs(diff)) : "—"}</td></tr>`;
+    }).join("");
     return `
       <header class="ds-report-head">
         <div><p class="ds-eyebrow">Informe de fin de turno${r.over ? "" : " · provisional, " + r.now}</p><h2>${esc(r.scenario)}</h2></div>
@@ -165,7 +190,8 @@
         <section class="ds-procs"><h4>Productividad del turno</h4><table><thead><tr><th>Proceso</th><th>Pers.</th><th title="Plantilla mínima calculada al empezar el turno">Mín.</th><th>Paquetes</th><th>UPH</th><th>Obj.</th><th>%</th></tr></thead><tbody>${procs}</tbody></table></section>
         <section class="ds-procs"><h4>Oleadas</h4><table><thead><tr><th>Oleada</th><th>Rutas</th><th>Ventana</th><th>Salida</th><th>Tarde</th></tr></thead><tbody>${waves}</tbody></table>
           <h4 style="margin-top:14px">Tiempo de ciclo</h4><ul class="ds-quality">${r.cycle.map((c) => `<li>${c.name}<b>${c.min == null ? "—" : dec(c.min) + " min"}</b></li>`).join("")}</ul></section>
-      </div>`;
+      </div>
+      ${hrows ? `<section class="ds-procs ds-report-hours"><h4>Hora a hora</h4><table><thead><tr><th>Hora</th><th title="Carros · inducción · stow · problem solve al empezar la hora">Plantilla C·I·S·PS</th><th>Inducidos</th><th>A sacas</th><th>UPH stow</th><th>Pick</th><th title="Clasificados al acabar la hora frente al plan">vs plan</th></tr></thead><tbody>${hrows}</tbody></table></section>` : ""}`;
   }
 
   const api = { build, csv, html, mapaUrl };

@@ -105,6 +105,6 @@ test("con los retrasos de DS Flow, cada oleada sale a su hora", () => {
   const retrasos = [0, 0, 20, 0, 0, 45];
   const r = R.simular(base, {}, { seed: 2, retrasos });
   for (const x of r.rutas) assert.equal(x.salida, x.oleada + retrasos[x.ola] + R.P.carga, x.id);
-  assert.deepEqual(R.OLEADAS, ["06:30", "06:45", "07:00", "07:15", "07:30", "07:45"]);
+  assert.deepEqual(R.OLEADAS, ["07:30", "07:45", "08:00", "08:15", "08:30", "08:45"]);
   assert.ok(r.rutas.filter((x) => x.familia === "EQX1").every((x) => x.ola === 0), "EQX1 sale en la primera oleada");
 });

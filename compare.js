@@ -7,7 +7,7 @@
   // Plantillas que se pueden elegir en cada lado
   const STAFF_MODES = [
     { id: "scenario", name: "La del escenario" },
-    { id: "min", name: "La mínima para el corte" },
+    { id: "min", name: "La mínima para el corte (fija)" },
   ];
 
   // Juega un turno entero (opts como DSEngine.create) con la plantilla del escenario o con la mínima calculada
@@ -15,7 +15,8 @@
     let o = opts;
     if (mode === "min") {
       const need = DSEngine.create(L, { ...opts, hooks: undefined }).S.crewPlan.staff;
-      o = { ...opts, staff: need };
+      // la mínima es un reparto fijo: sin los cambios del plan por horas
+      o = { ...opts, staff: need, shift: { ...opts.shift, slots: [] } };
     }
     const E = DSEngine.create(L, { ...o, hooks: undefined }), S = E.S;
     const limit = S.plan.end + 240;

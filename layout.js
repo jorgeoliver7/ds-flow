@@ -61,8 +61,8 @@ const DS_LAYOUT = {
 
   stow: {
     name: "Stow a sacas", code: "STW",
-    rate: 7220, staff: 19,  // los stowers van a los pasillos que tienen paquetes
-    uph: 380,
+    rate: 4800, staff: 12,  // los stowers van a los pasillos que tienen paquetes (12 al empezar; el plan por horas sube más)
+    uph: 400,
     desc: "Los stowers cogen el paquete del conveyor y lo meten en la saca de su ruta. Cada pasillo tiene 8 estanterías con 5 rutas cada una.",
     aisles: [
       // de arriba abajo: C, B, A
@@ -80,8 +80,8 @@ const DS_LAYOUT = {
   pick: {
     name: "Pick por rutas", code: "PCK",
     x: 806, y: 252, w: 104, h: 456,
-    rate: 12000, staff: 20,  // equipo de mañana, aparte del de la noche
-    uph: 600,
+    rate: 10800, staff: 12,  // equipo de mañana, aparte del de la noche
+    uph: 900,                // se recogen sacas enteras: cuenta en paquetes
     desc: "Antes de cada oleada, los pickers sacan las sacas de sus rutas, las montan en un carro por ruta y las dejan listas para la furgoneta.",
   },
 
@@ -128,15 +128,16 @@ const DS_LAYOUT = {
     sortStart: "01:00",
     nightEnd: "09:30",
     breaks: [{ at: "04:00", minutes: 30 }],
-    // unos 26.000 paquetes en 12 camiones para un equipo de noche de 30 personas
-    // (4 en carros, 5 en inducción, 19 en stow y 2 en problem solve) más el dock marshall
+    // unos 26.000 paquetes en 12 camiones para un equipo de noche de 23 personas más el dock marshall.
+    // Empiezan 4 en carros, 5 en inducción, 12 en stow y 2 en problem solve, y el plan por horas
+    // (slots) los va pasando a stow cuando dejan de llegar camiones.
     trucks: [
       { at: "01:00", units: 2300 }, { at: "01:05", units: 2100 }, { at: "01:20", units: 2400 },
       { at: "01:35", units: 2200 }, { at: "01:50", units: 2300 }, { at: "02:05", units: 2100 },
       { at: "02:20", units: 2400 }, { at: "02:40", units: 2200 }, { at: "03:00", units: 2100 },
       { at: "03:20", units: 2300 }, { at: "03:40", units: 2000 }, { at: "04:30", units: 1800 },
     ],
-    sortCutoff: "06:00",   // hora límite para tener todo clasificado en sacas
+    sortCutoff: "07:00",   // hora límite para tener todo clasificado en sacas
     pickLead: 75,          // minutos antes de su oleada en que empieza el pick de una ruta
     loadWindow: 20,        // minutos desde la hora de la oleada para cargar y salir a tiempo
     maxWait: 20,           // pasado el límite, la furgoneta espera como mucho esto y sale con lo que tenga
@@ -144,14 +145,21 @@ const DS_LAYOUT = {
     events: [
       { type: "conveyor", at: "02:20", minutes: 8 },
     ],
+    // Plan por horas: cambios de puesto del equipo de noche a lo largo del turno. Cada cambio mueve n personas
+    // de un proceso a otro (receive = carros, induct = inducción, stow, ps = problem solve).
+    slots: [
+      { at: "03:00", moves: [{ from: "receive", to: "stow", n: 1 }], note: "ya hay cola en el conveyor" },
+      { at: "04:30", moves: [{ from: "induct", to: "stow", n: 1 }], note: "tras el descanso, último camión" },
+      { at: "05:30", moves: [{ from: "induct", to: "stow", n: 1 }], note: "vaciar el conveyor" },
+    ],
     // oleadas de 20 rutas cada 15 min: routes es el tramo de rutas del pasillo (1–40)
     waves: [
-      { at: "06:30", aisles: ["A"], routes: [1, 20] },
-      { at: "06:45", aisles: ["A"], routes: [21, 40] },
-      { at: "07:00", aisles: ["B"], routes: [1, 20] },
-      { at: "07:15", aisles: ["B"], routes: [21, 40] },
-      { at: "07:30", aisles: ["C"], routes: [1, 20] },
-      { at: "07:45", aisles: ["C"], routes: [21, 40] },
+      { at: "07:30", aisles: ["A"], routes: [1, 20] },
+      { at: "07:45", aisles: ["A"], routes: [21, 40] },
+      { at: "08:00", aisles: ["B"], routes: [1, 20] },
+      { at: "08:15", aisles: ["B"], routes: [21, 40] },
+      { at: "08:30", aisles: ["C"], routes: [1, 20] },
+      { at: "08:45", aisles: ["C"], routes: [21, 40] },
     ],
   },
 

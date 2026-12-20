@@ -32,7 +32,7 @@
     ready = false;
     const prev = S;
     E = DSEngine.create(L, Object.assign(scenarioOptions(), {
-      hooks: { log: () => ready && renderLog(), fx: (k, d) => V && V.onFx(k, d), now: () => performance.now() / 1000 },
+      hooks: { log: () => ready && renderLog(), fx: (k, d) => { if (k === "hour") onHour(d); else if (V) V.onFx(k, d); }, now: () => performance.now() / 1000 },
     }));
     S = E.S;
     S.speed = prev ? prev.speed : Number($("#ds-speed").value) / 60;
@@ -43,8 +43,8 @@
     pauseBtn.textContent = "❚❚ Pausa"; pauseBtn.setAttribute("aria-pressed", "false");
     reportShown = false;
     $("#ds-scenario-desc").textContent = scenario().desc;
-    ready = true;
-    renderDetail(); renderLog(); renderKpis();
+    ready = true; slotSig = null; atSig = null;
+    renderDetail(); renderLog(); renderKpis(); renderHours();
   }
 
   // ── Importar una noche desde CSV ──────────────────────
@@ -242,9 +242,9 @@
   $("#ds-hv").addEventListener("click", (e) => { if (e.detail === 0) onHV(e); });
 
   // ── Centro de control ─────────────────────────────────
-  function toast(msg) {
+  function toast(msg, ms) {
     const el = $("#ds-toast"); el.textContent = msg; el.classList.add("is-on");
-    clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove("is-on"), 2400);
+    clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove("is-on"), ms || 2400);
   }
 
   // Diferencia con el corte en texto: "20 min antes" / "15 min tarde"
@@ -626,6 +626,91 @@
     });
   }
 
+  // ── Turno hora a hora y plan por horas ────────────────
+  // El turno contado por horas desde que entra el equipo de noche (1ª hora, 2ª hora...): con qué gente
+  // empezó cada hora, qué sacó y cómo iba frente al plan. Las horas que faltan llevan la plantilla que
+  // tendrían con los cambios programados.
+  const HK = ["receive", "induct", "stow", "ps"];
+  const HNAME = { receive: "carros", induct: "inducción", stow: "stow", ps: "problem solve" };
+  let slotSig = null, atSig = null;
+  function staffAt(t) {
+    return S.plan.slots.filter((x) => !x.done && x.at <= t).reduce((st, x) => E.moveStaff(st, x.moves), { ...S.staff });
+  }
+  function renderHours() {
+    const rows = E.hours(), lastDeadline = Math.max(...S.plan.waves.map((w) => w.deadline));
+    const lastH = Math.max(rows.length - 1, E.hourOf(lastDeadline));
+    const signed = (v) => (v > 0 ? "+" : v < 0 ? "−" : "") + num(Math.abs(v));
+    let prev = null, html = "";
+    for (let h = 0; h <= lastH; h++) {
+      const r = rows[h], from = S.plan.hourStart + h * 60, future = !r;
+      const st = r ? r.staff : staffAt(from);
+      const cells = HK.map((k) => {
+        const d = prev ? st[k] - prev[k] : 0;
+        return `<td><b class="${d > 0 ? "is-up" : d < 0 ? "is-down" : ""}">${st[k]}${d ? (d > 0 ? " ▲" : " ▼") : ""}</b></td>`;
+      }).join("");
+      prev = st;
+      const name = `<td>${E.hourName(h)}<small>${clock(from)}–${clock(from + 60)}${r && r.live ? " · en curso" : ""}</small></td>`;
+      if (future) { html += `<tr class="is-future">${name}${cells}<td colspan="5">${from < S.plan.cutoff ? "según el plan" : "—"}</td></tr>`; continue; }
+      const diff = r.sorted - r.plan, cls = r.plan >= S.plan.volume && r.unsorted === 0 ? "is-ok" : diff >= -0.03 * S.plan.volume ? "is-ok" : diff >= -0.1 * S.plan.volume ? "is-warn" : "is-bad";
+      html += `<tr class="${r.live ? "is-live" : ""}">${name}${cells}
+        <td>${num(r.units.induct)}</td><td>${num(r.units.stow)}<small>${r.uph.stow == null ? "—" : Math.round(r.uph.stow) + " UPH"}</small></td>
+        <td>${num(r.units.pick)}</td>
+        <td class="${r.sortOn ? cls : ""}">${num(r.sorted)}<small>${r.sortOn ? (diff ? signed(diff) + " vs plan" : "en plan") : "sort acabado"}</small></td>
+        <td>${r.unsorted == null ? "—" : num(r.unsorted)}</td></tr>`;
+    }
+    $("#ds-hours").innerHTML = `<thead><tr><th>Hora</th><th title="Zona de carros">Carros</th><th title="Inducción">Ind.</th><th>Stow</th><th title="Problem solve">PS</th>
+      <th>Inducidos</th><th>A sacas</th><th>Pick</th><th title="Clasificados al acabar la hora, frente al plan lineal hasta el corte">Clasificados</th><th title="Paquetes en planta sin clasificar al acabar la hora">Sin clasificar</th></tr></thead><tbody>${html}</tbody>`;
+    renderSlots();
+  }
+  const moveTxt = (m) => `${m.n} de ${HNAME[m.from]} a ${HNAME[m.to]}`;
+  function renderSlots() {
+    const sig = JSON.stringify([S.plan.slots.map((x) => [x.at, x.done, x.moves]), S.sortDoneAt != null]);
+    if (sig !== slotSig) {
+      slotSig = sig;
+      $("#ds-slot-list").innerHTML = S.plan.slots.map((x, i) => `<li class="${x.done ? "is-done" : ""}"><time>${clock(x.at)}</time>
+        <span>${x.moves.map(moveTxt).join(" · ")}${x.note ? ` <small>(${esc(x.note)})</small>` : ""}</span>
+        ${x.done ? "<small>hecho</small>" : `<button type="button" data-unslot="${i}" aria-label="Quitar este cambio">✕</button>`}</li>`).join("")
+        || `<li><small>Sin cambios programados: el equipo de noche se queda en su puesto todo el turno.</small></li>`;
+    }
+    // horas posibles para un cambio: cada media hora desde la siguiente hasta el corte
+    const ss = E.L.shiftStart, first = Math.floor((S.t + ss) / 30) * 30 + 30 - ss, end = Math.max(S.plan.cutoff, first);
+    const ats = []; for (let t = first; t <= end; t += 30) if (t > S.t) ats.push(t);
+    const as = ats.join(",");
+    if (as !== atSig) {
+      atSig = as;
+      const sel = $("#ds-slot-at"), keep = sel.value;
+      sel.innerHTML = ats.map((t) => `<option value="${t}">${clock(t)}</option>`).join("");
+      if (ats.includes(Number(keep))) sel.value = keep;
+      $("#ds-slot-form").querySelector("button").disabled = !ats.length || S.sortDoneAt != null;
+    }
+  }
+  for (const id of ["#ds-slot-from", "#ds-slot-to"]) $(id).innerHTML = HK.map((k) => `<option value="${k}">${HNAME[k]}</option>`).join("");
+  $("#ds-slot-from").value = "receive"; $("#ds-slot-to").value = "stow";
+  $("#ds-slot-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const from = $("#ds-slot-from").value, to = $("#ds-slot-to").value, n = Number($("#ds-slot-n").value), at = Number($("#ds-slot-at").value);
+    if (from === to) { toast("Elige dos procesos distintos"); return; }
+    if (!(at > S.t)) { toast("Esa hora ya ha pasado"); return; }
+    const err = E.addSlot({ at, moves: [{ from, to, n }] });
+    if (err) { toast(err); return; }
+    toast(`A las ${clock(at)} pasan ${n} de ${HNAME[from]} a ${HNAME[to]}`);
+    renderHours();
+  });
+  $("#ds-slot-list").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-unslot]"); if (!b) return;
+    const err = E.removeSlot(Number(b.dataset.unslot));
+    if (err) toast(err); else renderHours();
+  });
+  // Al acabar cada hora la simulación se puede parar, como el equipo de noche cuando decide cambios en una franja
+  let ffActive = false;
+  function onHour(d) {
+    if (!ready || ffActive || tour.active || S.over || !$("#ds-hour-stop").checked) return;
+    const r = E.hours()[d.h]; if (!r) return;
+    if (!S.paused) pauseBtn.click();
+    toast(`Fin de la ${r.name}: ${num(r.units.stow)} a sacas${r.uph.stow ? ` (${Math.round(r.uph.stow)} UPH)` : ""}, ${num(r.sorted)} clasificados de ${num(r.plan)} del plan. Cambia el plan para la ${E.hourName(d.next)} y pulsa Reanudar.`, 7000);
+    renderHours();
+  }
+
   // ── Línea de tiempo del turno ─────────────────────────
   const shiftCanvas = $("#ds-shift");
   function hourTicks(x0, x1, every) {
@@ -764,9 +849,11 @@
     t = Math.min(t, S.plan.end + 240);
     const tick = () => {
       const t0 = performance.now();
+      ffActive = true;
       while (S.t < t && !S.over && performance.now() - t0 < 40) E.step(DSEngine.DT);
+      ffActive = false;
       if (S.t < t && !S.over) { requestAnimationFrame(tick); return; }
-      simAcc = 0; renderKpis(); renderLog(); drawShift(); drawPlan(); drawHourly();
+      simAcc = 0; renderKpis(); renderLog(); drawShift(); drawPlan(); drawHourly(); renderHours();
       if (done) done();
     };
     tick();
@@ -829,11 +916,12 @@
     if (now - last < MIN_FRAME) { requestAnimationFrame(frame); return; }
     const dt = Math.min((now - last) / 1000, 0.1); last = now;
     // pasos fijos de DSEngine.DT: así la partida se puede repetir exacta para simular el resto del turno
-    if (!S.paused) { simAcc += dt * S.speed; while (simAcc >= DSEngine.DT) { E.step(DSEngine.DT); simAcc -= DSEngine.DT; } }
+    // (se para en seco si la simulación se pausa sola, p. ej. al acabar una hora)
+    if (!S.paused) { simAcc += dt * S.speed; while (simAcc >= DSEngine.DT && !S.paused) { E.step(DSEngine.DT); simAcc -= DSEngine.DT; } }
     if (mapVisible) V.draw(now / 1000, S.paused ? 0 : simAcc);
     uiAcc += dt;
     if (uiAcc > (V.COARSE ? 0.5 : 0.25)) {
-      uiAcc = 0; renderKpis(); drawShift(); drawPlan(); drawHourly(); if (S.selected && ctab === "search") renderDetail();
+      uiAcc = 0; renderKpis(); drawShift(); drawPlan(); drawHourly(); renderHours(); if (S.selected && ctab === "search") renderDetail();
       if (ctab === "hv") renderHV();
       // al terminar el turno se abre el informe una vez
       if (S.over && !reportShown) { reportShown = true; openReport(); }

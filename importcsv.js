@@ -6,7 +6,7 @@
 //   camion;T-01;23:05;850     → camión del plan: hora de llegada y paquetes
 //   ruta;R001;;220            → paquetes de una ruta (reparte el volumen entre rutas)
 //   corte;;05:30;             → hora de corte del sort (opcional)
-//   oleada;1;06:30;           → hora de salida de la oleada 1, o de la primera del pasillo A con "oleada;A" (opcional)
+//   oleada;1;07:30;           → hora de salida de la oleada 1, o de la primera del pasillo A con "oleada;A" (opcional)
 (function (root) {
   "use strict";
 
