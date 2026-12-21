@@ -589,3 +589,33 @@ a.ds-btn { display: inline-block; color: inherit; text-decoration: none; }
   .ds-cmp-table { font-size: 12px; }
   .ds-cmp-table td { padding: 6px 4px; }
 }
+
+/* turno hora a hora y plan por horas */
+.ds-hours { margin-top: 12px; }
+.ds-hours-table { overflow-x: auto; }
+.ds-hours-table th { white-space: nowrap; }
+.ds-hours-table td { white-space: nowrap; }
+.ds-hours-table td small { display: block; font-size: 10px; color: var(--ds-fg-muted); font-family: var(--ds-font-sans); }
+.ds-hours-table tr.is-live td { background: color-mix(in oklab, var(--ds-accent) 9%, transparent); }
+.ds-hours-table tr.is-future td { color: var(--ds-fg-muted); }
+.ds-hours-table td b.is-up { color: var(--ds-ok); } .ds-hours-table td b.is-down { color: var(--ds-warn); }
+.ds-hours-table td.is-ok { color: var(--ds-ok); } .ds-hours-table td.is-warn { color: var(--ds-warn); } .ds-hours-table td.is-bad { color: var(--ds-bad); }
+.ds-slots { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--ds-line); }
+.ds-slots-title { font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+.ds-slots-title small { font-weight: 400; color: var(--ds-fg-muted); margin-left: 6px; }
+.ds-slot-list li { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 4px 0; border-top: 1px dashed var(--ds-line); }
+.ds-slot-list li:first-child { border-top: 0; }
+.ds-slot-list time { font-family: var(--ds-font-mono); min-width: 44px; }
+.ds-slot-list li.is-done { color: var(--ds-fg-muted); }
+.ds-slot-list li small { color: var(--ds-fg-muted); }
+.ds-slot-list button { margin-left: auto; width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--ds-line); background: transparent; cursor: pointer; padding: 0; line-height: 1; }
+.ds-slot-list button:hover { border-color: var(--ds-bad); color: var(--ds-bad); }
+.ds-slot-form { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 8px; }
+.ds-hours h4 label { text-transform: none; letter-spacing: 0; font-weight: 400; font-size: 12px; }
+.ds-report-hours { margin-top: 18px; }
+.ds-report-hours td small { color: var(--ds-fg-muted); font-family: var(--ds-font-mono); margin-left: 4px; }
+.ds-cycles { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: var(--ds-fg-muted); padding: 2px 0 6px; }
+.ds-cycles b { font-family: var(--ds-font-mono); font-weight: 500; }
+.ds-cycles .is-on { color: var(--ds-fg); }
+.ds-cycles .is-on b { color: var(--ds-accent); }
+.ds-cycles-leads { margin-left: auto; }

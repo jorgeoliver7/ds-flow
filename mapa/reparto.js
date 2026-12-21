@@ -25,11 +25,11 @@
     // lo que sale de la estación de DS Flow en una noche normal: 120 rutas en seis
     // oleadas de 20. Las rutas de cada familia van en proporción a su trabajo: la
     // Sierra (EQX1) tiene poca población pero queda lejos, así que sus 20 rutas
-    // salen las primeras; las 100 DQX1 salen de 06:45 a 07:45.
+    // salen las primeras; las 100 DQX1 salen de 07:45 a 08:45.
     paquetes: 26000,
     familias: {
-      EQX1: { rutas: 20, oleadas: ["06:30"] },
-      DQX1: { rutas: 100, oleadas: ["06:45", "07:00", "07:15", "07:30", "07:45"] },
+      EQX1: { rutas: 20, oleadas: ["07:30"] },
+      DQX1: { rutas: 100, oleadas: ["07:45", "08:00", "08:15", "08:30", "08:45"] },
     },
     carga: 10,             // minutos desde la oleada hasta que la furgoneta arranca
     jornada: 540,          // bloque del conductor: de su oleada a volver a la estación (9 h),

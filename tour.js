@@ -67,13 +67,22 @@
       body: (a) => `Hemos adelantado el turno hasta las ${a.clock(a.S().t)}. De ${a.breakTxt(true)} el equipo de noche descansa y el sort se para: la curva de clasificados se queda plana, igual que el plan, y la previsión ya lo cuenta. A la derecha, el ritmo por hora y el tiempo que pasa un paquete en cada tramo.`,
     },
     {
+      target: "#ds-hours-card", at: "05:05",
+      title: "El turno hora a hora",
+      body: (a) => {
+        const S = a.S(), E = a.E(), hs = E.hours().filter((h) => !h.live), last = hs[hs.length - 1];
+        const done = S.plan.slots.filter((x) => x.done).map((x) => a.clock(x.at)), next = S.plan.slots.find((x) => !x.done);
+        return `La noche contada por horas: con qué gente empezó cada hora, lo que se indujo y se metió en sacas, la UPH de stow y cómo iba frente al plan. ${last ? `La ${last.name} acabó con ${last.sorted.toLocaleString("es-ES")} clasificados. ` : ""}El equipo de noche cambia de puesto en ciertas franjas: aquí van en el plan por horas${done.length ? ` (ya se han hecho los cambios de las ${done.join(", ")})` : ""}${next ? ` y a las ${a.clock(next.at)} toca el siguiente` : ""}. Puedes añadir o quitar cambios, y con "Parar al acabar cada hora" la simulación se detiene en cada hora para decidir la siguiente.`;
+      },
+    },
+    {
       target: ".ds-ctabs", spotPad: 10,
       before: (a) => a.setCtab("hv"),
       title: "High Values",
       body: "Los paquetes de valor alto se siguen uno a uno: dónde está cada uno ahora y desde cuándo. La app avisa si alguno acaba en problem solve, en una saca que no es la suya o se queda sin su furgoneta. En el mapa llevan un marco dorado.",
     },
     {
-      target: ".ds-map-wrap", at: "06:50",
+      target: ".ds-map-wrap", at: "07:50",
       before: (a) => a.setCtab("search"),
       title: "Las oleadas de salida",
       body: (a) => `Son las ${a.clock(a.S().t)}. El sort ${a.S().sortDoneAt != null ? `acabó a las ${a.clock(a.S().sortDoneAt)}` : "sigue en marcha"} y el equipo de mañana recoge las sacas por rutas en carros. Las furgonetas entran al yard por oleadas: el yard marshall las coloca, cargan su carro y salen por arriba. Si una oleada sale tarde o deja paquetes, lo verás en las alertas.`,

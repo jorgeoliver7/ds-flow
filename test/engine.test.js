@@ -50,7 +50,7 @@ test("la previsión de fin del sort se acerca a la hora real", () => {
 test("con menos gente en stow el sort acaba más tarde", () => {
   const base = shift({ seed: 5 });
   const short = DSEngine.create(L, { seed: 5 });
-  short.S.staff.stow = 11;
+  short.S.staff.stow = L.stow.staff - 3;
   run(short, 700);
   assert.ok(short.S.sortDoneAt > base.S.sortDoneAt + 30);
   assert.ok(short.S.sortDoneAt > short.S.plan.cutoff, "y se pasa del corte");
@@ -171,7 +171,7 @@ test("importar la plantilla CSV cambia la partida", () => {
   assert.ok(res.ok, res.errors.join(", "));
   assert.equal(res.shift.trucks.length, 12);
   assert.equal(res.shift.trucks[0].at, "01:00");
-  assert.deepEqual(res.shift.waves.map((w) => w.at), ["06:20", "06:35", "06:50", "07:05", "07:20", "07:35"]);
+  assert.deepEqual(res.shift.waves.map((w) => w.at), ["07:20", "07:35", "07:50", "08:05", "08:20", "08:35"]);
   assert.equal(res.weights.length, 120);
   const E = DSEngine.create(L, { seed: 7, shift: res.shift, routeWeights: res.weights });
   run(E, 760);
@@ -198,13 +198,14 @@ test("la plantilla mínima llega al corte y saca todas las oleadas", () => {
   const SC = require("../scenarios.js");
   const o = SC.options(L, "normal"), cp = DSEngine.create(L, o).S.crewPlan;
   assert.ok(cp.reachable);
-  assert.ok(cp.sort >= 24 && cp.sort <= 34, `sort ${cp.sort}`);
-  const E = DSEngine.create(L, { ...o, staff: cp.staff });
+  assert.ok(cp.sort >= 20 && cp.sort <= 28, `sort ${cp.sort}`);
+  // la plantilla mínima es un reparto fijo, sin el plan por horas
+  const E = DSEngine.create(L, { ...o, staff: cp.staff, shift: { ...o.shift, slots: [] } });
   run(E, 900);
   assert.ok(E.S.sortDoneAt <= E.S.plan.cutoff, "acaba antes del corte");
   assert.equal(E.metrics().routesLate, 0);
   // con tres personas menos en stow acaba bastante más tarde
-  const E2 = DSEngine.create(L, { ...o, staff: { ...cp.staff, stow: cp.staff.stow - 3 } });
+  const E2 = DSEngine.create(L, { ...o, staff: { ...cp.staff, stow: cp.staff.stow - 3 }, shift: { ...o.shift, slots: [] } });
   run(E2, 900);
   assert.ok(E2.S.sortDoneAt > E.S.sortDoneAt + 20);
 });
@@ -212,7 +213,7 @@ test("la plantilla mínima llega al corte y saca todas las oleadas", () => {
 test("la recomendación en directo mueve gente al cuello de botella y adelanta el sort", () => {
   const SC = require("../scenarios.js");
   // gente de sobra en inducción y corta en stow
-  const o = { ...SC.options(L, "normal"), staff: { induct: 7, stow: 15 } };
+  const o = { ...SC.options(L, "normal"), staff: { induct: 8, stow: 12 } };
   const E = DSEngine.create(L, o);
   while (E.S.t < 30) E.step(0.1);
   const adv = E.advise();
@@ -230,10 +231,12 @@ test("la recomendación en directo mueve gente al cuello de botella y adelanta e
 
 test("plantilla con nombre: cada proceso tiene a sus personas y el trabajo se reparte entre ellas", () => {
   const SC = require("../scenarios.js");
-  const E = DSEngine.create(L, SC.options(L, "normal")), S = E.S, crew = S.crew;
+  // sin el plan por horas: al cambiar de puesto, cada uno rinde distinto en su proceso nuevo
+  const o = SC.options(L, "normal"); o.shift.slots = [];
+  const E = DSEngine.create(L, o), S = E.S, crew = S.crew;
   for (const k of ["receive", "induct", "stow", "pick", "ps"]) assert.equal(crew.byProc[k].length, S.staff[k], k);
   // el equipo habitual rinde al 100%: la partida es la misma que sin plantilla con nombre
-  const plain = DSEngine.create(L, { ...SC.options(L, "normal"), crew: false });
+  const plain = DSEngine.create(L, { ...o, crew: false });
   run(E, 300); run(plain, 300);
   assert.equal(E.S.sorted, plain.S.sorted);
   const ids = new Set(crew.people.map((e) => e.id));
@@ -271,7 +274,7 @@ test("simular el resto del turno repite la partida exacta hasta ahora, con las a
 test("la estimación al instante se acerca a la simulación completa", () => {
   const SC = require("../scenarios.js");
   const o = SC.options(L, "normal");
-  for (const change of [{ receive: 3 }, { induct: 4 }, { stow: 15 }]) {
+  for (const change of [{ receive: 3 }, { stow: 10 }, { stow: 9 }]) {
     const E = DSEngine.create(L, o);
     while (E.S.t < 30) E.step();
     const draft = { ...E.S.staff, ...change }, w = E.whatIf(draft);
@@ -401,4 +404,70 @@ test("tras el sort, el equipo de noche sigue fichado hasta las 09:30 (rutas y pa
   const expect = (n * E.workBetween(S.sortDoneAt, S.plan.nightEnd)) / 60;
   assert.ok(Math.abs(m.supportHours - expect) < 1e-6, `${m.supportHours} / ${expect}`);
   assert.equal(E.clock(S.plan.nightEnd), "09:30");
+});
+
+test("plan por horas: el equipo de noche cambia de puesto a su hora y el sort acaba antes que sin cambios", () => {
+  const SC = require("../scenarios.js");
+  // una noche justa de gente (dos menos en stow): ahí se nota quién está en cada puesto a cada hora
+  const o = { ...SC.options(L, "normal"), staff: { stow: L.stow.staff - 2 } };
+  const E = DSEngine.create(L, o), S = E.S;
+  const total = (st) => st.receive + st.induct + st.stow + st.ps;
+  const n0 = total(S.staff);
+  while (S.t < E.at("03:00") - 0.5) E.step();
+  const before = { ...S.staff };
+  while (S.t < E.at("03:00") + 0.5) E.step();
+  assert.equal(S.staff.receive, before.receive - 1, "a las 03:00 uno de carros pasa a stow");
+  assert.equal(S.staff.stow, before.stow + 1);
+  assert.equal(total(S.staff), n0, "nadie entra ni sale: solo cambian de puesto");
+  run(E, 900);
+  assert.ok(S.plan.slots.every((x) => x.done));
+  assert.ok(S.sortDoneAt <= S.plan.cutoff, "con el plan por horas llega al corte");
+  // la misma gente sin cambiar de puesto acaba bastante más tarde
+  const flat = DSEngine.create(L, { ...o, shift: { ...o.shift, slots: [] } });
+  run(flat, 900);
+  assert.ok(flat.S.sortDoneAt > S.sortDoneAt + 15, `sin plan ${flat.clock(flat.S.sortDoneAt)}, con plan ${E.clock(S.sortDoneAt)}`);
+  assert.ok(flat.S.sortDoneAt > flat.S.plan.cutoff, "y se pasa del corte");
+});
+
+test("la previsión cuenta con los cambios del plan por horas que faltan", () => {
+  const SC = require("../scenarios.js");
+  const E = DSEngine.create(L, SC.options(L, "normal"));
+  run(E, 60);
+  const predicted = E.forecast().sortEnd;
+  run(E, 900);
+  assert.ok(Math.abs(predicted - E.S.sortDoneAt) < 20, `previsto ${E.clock(predicted)}, real ${E.clock(E.S.sortDoneAt)}`);
+});
+
+test("turno hora a hora: 1ª hora, 2ª hora... con su plantilla, sus paquetes y un aviso al acabar cada hora", () => {
+  const SC = require("../scenarios.js");
+  const ends = [];
+  const E = DSEngine.create(L, { ...SC.options(L, "normal"), hooks: { fx: (k, d) => k === "hour" && ends.push(d.h) } }), S = E.S;
+  run(E, 900);
+  const hs = E.hours();
+  assert.equal(hs[0].name, "1ª hora"); assert.equal(E.clock(hs[0].from), "01:00"); assert.equal(E.clock(hs[1].from), "02:00");
+  assert.deepEqual(ends.slice(0, 4), [0, 1, 2, 3], "avisa al acabar cada hora");
+  assert.equal(hs.reduce((s, h) => s + h.units.stow, 0), S.totals.stow, "lo de cada hora suma lo del turno");
+  assert.equal(hs[2].staff.stow, hs[1].staff.stow + 1, "la 3ª hora empieza con el cambio de las 03:00");
+  const brk = hs.find((h) => E.clock(h.from) === "04:00");
+  assert.equal(brk.worked, 30, "en la hora del descanso se trabaja media hora");
+  assert.ok(hs.every((h) => h.uph.stow == null || h.uph.stow < L.stow.uph * 1.2));
+  const R = require("../report.js"), r = R.build(E, SC.list[0]);
+  assert.ok(r.hours.length >= 6);
+  assert.ok(r.good.some((x) => /plan por horas/.test(x)));
+  assert.match(R.html(r), /Hora a hora/);
+  assert.match(R.csv(r), /;1ª hora 01:00-02:00;/);
+});
+
+test("cambios añadidos o quitados durante el turno se repiten igual al simular el resto", () => {
+  const SC = require("../scenarios.js");
+  const E = DSEngine.create(L, SC.options(L, "normal")), S = E.S;
+  run(E, 100);
+  assert.equal(E.addSlot({ at: "02:00", moves: [{ from: "induct", to: "stow", n: 1 }] }), "Esa hora ya ha pasado");
+  E.addSlot({ at: "02:30", moves: [{ from: "induct", to: "stow", n: 2 }] });
+  E.removeSlot(S.plan.slots.findIndex((x) => E.clock(x.at) === "05:30"));
+  assert.equal(S.plan.slots.length, 3);
+  const p = DSEngine.project(E.spec.L, E.spec.opts, S.actions, S.steps);
+  run(E, 900);
+  const { t: _t1, ...real } = E.summary(), { t: _t2, ...proj } = p;
+  assert.deepEqual(proj, real);
 });
