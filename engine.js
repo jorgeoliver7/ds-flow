@@ -1191,6 +1191,24 @@
       S.plan.slots.splice(i, 1);
     }
 
+    // Mandos (supervisores y managers) de cada equipo: no mueven paquetes, pero fichan sus horas.
+    // Noche: desde que entra hasta su hora de salida (sin el descanso); mañana: desde que empieza el pick; tarde: todo el turno.
+    S.plan.leads = (SH.leads || []).map((x) => ({ team: x.team, supervisors: x.supervisors || 0, managers: x.managers || 0 }));
+    function leadsMin() {
+      const now = S.over ? S.endAt : S.t;
+      let m = 0;
+      for (const ld of S.plan.leads) {
+        const n = ld.supervisors + ld.managers;
+        if (!n) continue;
+        let from, to;
+        if (ld.team === "noche") { from = S.plan.sortStart; to = S.plan.nightEnd != null ? (S.over ? S.plan.nightEnd : Math.min(S.t, S.plan.nightEnd)) : S.sortDoneAt ?? S.t; }
+        else if (ld.team === "mañana") { from = S.plan.pickStart; to = now; }
+        else { from = S.plan.sortStart; to = now; }
+        m += n * workBetween(from, Math.max(from, to));
+      }
+      return m;
+    }
+
     // Métricas del turno
     function metrics() {
       const out = S.routes.filter((r) => r.dispatched);
@@ -1210,13 +1228,14 @@
       procs.push({ key: "dock", name: "Dock marshall", marshal: true, staff: S.staff.dock, needed: on.dock, queue: S.gate.length, done: S.totals.dock || 0 });
       procs.push({ key: "yard", name: "Yard marshall", marshal: true, staff: S.staff.yard, needed: on.yard, queue: S.vans.filter((v) => v.state === "arriving").length, done: S.totals.yard || 0 });
       const cycle = Object.entries(S.cyc).map(([k, [sum, n]]) => ({ key: k, min: n ? sum / n : null }));
-      const laborHours = (S.laborMin + supportMin()) / 60;
+      const leadHours = leadsMin() / 60;
+      const laborHours = (S.laborMin + supportMin()) / 60 + leadHours;
       return {
         quality: {
           missortRate: S.sorted ? S.issues.missort / S.sorted : 0, dpmo: S.received ? (defects / S.received) * 1e6 : 0,
           psOpen, psAvg: S.psTimes.length ? avg(S.psTimes) : null, writtenOff: S.writtenOff, ...S.issues,
         },
-        processes: procs, cycle, laborHours, supportHours: supportMin() / 60, pph: laborHours > 0.5 ? S.sorted / laborHours : null,
+        processes: procs, cycle, laborHours, leadHours, supportHours: supportMin() / 60, pph: laborHours > 0.5 ? S.sorted / laborHours : null,
         waves: waveForecast(),
         routesTotal: S.routes.filter((r) => !r.off).length, routesOut: S.routesOut, routesLate: S.routesLate, routesOnTime: S.routesOut - S.routesLate,
         rollover, bagFill: fill, forecast: forecast(), cutoff: S.plan.cutoff,

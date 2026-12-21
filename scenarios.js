@@ -10,20 +10,20 @@
   const SCENARIOS = [
     {
       id: "normal", name: "Noche normal", seed: 7,
-      desc: "Unos 26.000 paquetes en 12 camiones, 23 personas en el sort de noche que cambian de puesto según el plan por horas, y una parada corta del conveyor.",
+      desc: "Cycle 1: unos 26.000 paquetes en 12 camiones, 25 asociados en el sort de noche que cambian de puesto según el plan por horas, y una parada corta del conveyor.",
       shift: (sh) => sh,
     },
     {
       id: "pico", name: "Pico (Prime Day)", seed: 21,
       desc: "Un 40% más de volumen (unos 37.000 paquetes) con un refuerzo de plantilla que no crece al mismo ritmo.",
       shift: (sh) => { scaleTrucks(sh, 1.4); return sh; },
-      staff: (L) => ({ receive: L.receive.staff + 1, induct: L.induct.staff + 1, stow: L.stow.staff + 3, pick: L.pick.staff + 3 }),
+      staff: (L) => ({ receive: L.receive.staff + 1, induct: L.induct.staff + 1, stow: L.stow.staff + 3, pick: L.pick.staff + 4 }),
     },
     {
       id: "personal", name: "Falta de personal", seed: 33,
-      desc: "Tres bajas en stow y tres en pick. Prueba a mover gente con el planificador o a cambiar el plan por horas.",
+      desc: "Cuatro bajas en stow y cuatro en pick. Prueba a mover gente con el planificador o a cambiar el plan por horas.",
       shift: (sh) => sh,
-      staff: (L) => ({ stow: L.stow.staff - 3, pick: L.pick.staff - 3 }),
+      staff: (L) => ({ stow: L.stow.staff - 4, pick: L.pick.staff - 4 }),
     },
     {
       id: "retraso", name: "Camión retrasado", seed: 45,
@@ -35,9 +35,10 @@
     },
     {
       id: "pm", name: "Tarde (PM, same day)", seed: 58,
-      desc: "Turno de tarde: los camiones de las 14:30 y las 15:30 traen carga para la noche, que se descarga y se deja en la playa. El de las 16:00 trae unos 500 paquetes de same day, que se procesan para las 8 rutas de las 18:00.",
+      desc: "Turno de tarde (same day C): los camiones de las 14:30 y las 15:30 traen carga para la noche, que se descarga y se deja en la playa. El de las 16:00 trae unos 500 paquetes de same day, que se procesan para las 8 rutas de las 18:00.",
       shift: (sh) => ({
-        ...sh, start: "14:00", sortStart: "14:00", nightEnd: null, breaks: [], slots: [],
+        ...sh, start: "14:00", sortStart: "14:00", nightEnd: null, breaks: [], slots: [], cycle: "Same day C",
+        leads: [{ team: "tarde", supervisors: 0, managers: 1 }],
         trucks: [
           { at: "14:30", units: 1800, hold: true }, { at: "15:30", units: 1600, hold: true },
           { at: "16:00", units: 500 },

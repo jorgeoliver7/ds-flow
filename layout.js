@@ -61,7 +61,7 @@ const DS_LAYOUT = {
 
   stow: {
     name: "Stow a sacas", code: "STW",
-    rate: 4800, staff: 12,  // los stowers van a los pasillos que tienen paquetes (12 al empezar; el plan por horas sube más)
+    rate: 5600, staff: 14,  // los stowers van a los pasillos que tienen paquetes (14 al empezar; el plan por horas sube más)
     uph: 400,
     desc: "Los stowers cogen el paquete del conveyor y lo meten en la saca de su ruta. Cada pasillo tiene 8 estanterías con 5 rutas cada una.",
     aisles: [
@@ -80,8 +80,8 @@ const DS_LAYOUT = {
   pick: {
     name: "Pick por rutas", code: "PCK",
     x: 806, y: 252, w: 104, h: 456,
-    rate: 10800, staff: 12,  // equipo de mañana, aparte del de la noche
-    uph: 900,                // se recogen sacas enteras: cuenta en paquetes
+    rate: 12000, staff: 20,  // equipo de mañana (20 asociados), aparte del de la noche
+    uph: 600,
     desc: "Antes de cada oleada, los pickers sacan las sacas de sus rutas, las montan en un carro por ruta y las dejan listas para la furgoneta.",
   },
 
@@ -128,8 +128,9 @@ const DS_LAYOUT = {
     sortStart: "01:00",
     nightEnd: "09:30",
     breaks: [{ at: "04:00", minutes: 30 }],
-    // unos 26.000 paquetes en 12 camiones para un equipo de noche de 23 personas más el dock marshall.
-    // Empiezan 4 en carros, 5 en inducción, 12 en stow y 2 en problem solve, y el plan por horas
+    // unos 26.000 paquetes en 12 camiones para un equipo de noche de 25 asociados más el dock marshall
+    // (en la estación, entre 25 y 45 según el volumen) con 3 supervisores y 2 managers.
+    // Empiezan 4 en carros, 5 en inducción, 14 en stow y 2 en problem solve, y el plan por horas
     // (slots) los va pasando a stow cuando dejan de llegar camiones.
     trucks: [
       { at: "01:00", units: 2300 }, { at: "01:05", units: 2100 }, { at: "01:20", units: 2400 },
@@ -152,7 +153,15 @@ const DS_LAYOUT = {
       { at: "04:30", moves: [{ from: "induct", to: "stow", n: 1 }], note: "tras el descanso, último camión" },
       { at: "05:30", moves: [{ from: "induct", to: "stow", n: 1 }], note: "vaciar el conveyor" },
     ],
-    // oleadas de 20 rutas cada 15 min: routes es el tramo de rutas del pasillo (1–40)
+    // Mandos de cada equipo: no mueven paquetes, pero sus horas cuentan en las horas trabajadas y el coste.
+    // La noche está desde que entra hasta las 09:30 (sin el descanso); la mañana desde que empieza el pick.
+    leads: [
+      { team: "noche", supervisors: 3, managers: 2 },
+      { team: "mañana", supervisors: 4, managers: 2 },
+    ],
+    // Este turno saca el Cycle 1, el primero del día, en seis tandas de 20 rutas cada 15 min
+    // (routes es el tramo de rutas del pasillo, 1–40)
+    cycle: "Cycle 1",
     waves: [
       { at: "07:30", aisles: ["A"], routes: [1, 20] },
       { at: "07:45", aisles: ["A"], routes: [21, 40] },
@@ -162,6 +171,14 @@ const DS_LAYOUT = {
       { at: "08:45", aisles: ["C"], routes: [21, 40] },
     ],
   },
+
+  // Ciclos de salida del día en la estación (horas aproximadas: las de same day A y B son una suposición)
+  cycles: [
+    { name: "Cycle 1", at: "07:30" },
+    { name: "Same day A", at: "12:00" },
+    { name: "Same day B", at: "15:00" },
+    { name: "Same day C", at: "18:00" },
+  ],
 
   // Coste de una hora de trabajo por persona, en euros, para el coste del turno y por paquete.
   // Es un valor de ejemplo: se cambia desde la app (comparar escenarios).

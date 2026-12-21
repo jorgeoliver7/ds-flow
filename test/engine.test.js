@@ -213,7 +213,7 @@ test("la plantilla mínima llega al corte y saca todas las oleadas", () => {
 test("la recomendación en directo mueve gente al cuello de botella y adelanta el sort", () => {
   const SC = require("../scenarios.js");
   // gente de sobra en inducción y corta en stow
-  const o = { ...SC.options(L, "normal"), staff: { induct: 8, stow: 11 } };
+  const o = { ...SC.options(L, "normal"), staff: { induct: 8, stow: 12 } };
   const E = DSEngine.create(L, o);
   while (E.S.t < 30) E.step(0.1);
   const adv = E.advise();
@@ -408,7 +408,8 @@ test("tras el sort, el equipo de noche sigue fichado hasta las 09:30 (rutas y pa
 
 test("plan por horas: el equipo de noche cambia de puesto a su hora y el sort acaba antes que sin cambios", () => {
   const SC = require("../scenarios.js");
-  const o = SC.options(L, "normal");
+  // una noche justa de gente (dos menos en stow): ahí se nota quién está en cada puesto a cada hora
+  const o = { ...SC.options(L, "normal"), staff: { stow: L.stow.staff - 2 } };
   const E = DSEngine.create(L, o), S = E.S;
   const total = (st) => st.receive + st.induct + st.stow + st.ps;
   const n0 = total(S.staff);

@@ -35,7 +35,7 @@
       ["Fin del sort", sortEnd == null ? "Sin terminar" : clock(sortEnd), sortEnd == null ? `corte ${clock(cutoff)}` : sortEnd <= cutoff ? `${fmt(cutoff - sortEnd)} antes del corte` : `${fmt(sortEnd - cutoff)} después del corte`, sortEnd != null && sortEnd <= cutoff ? "ok" : "bad"],
       ["Rutas a tiempo", `${m.routesOnTime}/${m.routesTotal}`, m.routesLate ? `${m.routesLate} tarde` : "todas", m.routesLate ? "bad" : "ok"],
       ["Rollover", String(m.rollover), "paquetes para mañana", m.rollover ? "bad" : "ok"],
-      ["Horas trabajadas", dec(m.laborHours), m.supportHours >= 0.1 ? `horas-persona · ${dec(m.supportHours)} de apoyo tras el sort` : "horas-persona"],
+      ["Horas trabajadas", dec(m.laborHours), ["horas-persona", m.supportHours >= 0.1 ? `${dec(m.supportHours)} de apoyo tras el sort` : "", m.leadHours >= 0.1 ? `${dec(m.leadHours)} de supervisores y managers` : ""].filter(Boolean).join(" · ")],
       ["Paquetes / hora trabajada", m.pph == null ? "—" : String(Math.round(m.pph)), "clasificados"],
       ...(hourly ? [
         ["Coste del turno", n0(m.laborHours * hourly) + " €", `${dec(m.laborHours)} h a ${String(hourly).replace(".", ",")} €/h`],
@@ -141,7 +141,7 @@
       // minutos de retraso de cada oleada, para que en el mapa las furgonetas salgan a la misma hora
       oleadas: waves.map((w) => (w.depart == null ? "" : Math.max(0, Math.round(w.depart - w.deadline)))),
     };
-    return { scenario: sc ? sc.name : "Turno", seed: sc ? sc.seed : null, over: S.over, now: clock(S.t), kpis, procs, waves, cycle, quality: q, good, bad, clock, people, reparto, hours, volume: S.plan.volume };
+    return { scenario: sc ? sc.name : "Turno", seed: sc ? sc.seed : null, over: S.over, now: clock(S.t), kpis, procs, waves, cycle, quality: q, good, bad, clock, people, reparto, hours, volume: S.plan.volume, cycle_: E.SH.cycle || null };
   }
 
   // Enlace al mapa de reparto en Cádiz con el resultado del turno: se abre simulando el reparto
@@ -188,7 +188,7 @@
       </div>
       <div class="ds-report-cols">
         <section class="ds-procs"><h4>Productividad del turno</h4><table><thead><tr><th>Proceso</th><th>Pers.</th><th title="Plantilla mínima calculada al empezar el turno">Mín.</th><th>Paquetes</th><th>UPH</th><th>Obj.</th><th>%</th></tr></thead><tbody>${procs}</tbody></table></section>
-        <section class="ds-procs"><h4>Oleadas</h4><table><thead><tr><th>Oleada</th><th>Rutas</th><th>Ventana</th><th>Salida</th><th>Tarde</th></tr></thead><tbody>${waves}</tbody></table>
+        <section class="ds-procs"><h4>Oleadas${r.cycle_ ? " · " + esc(r.cycle_) : ""}</h4><table><thead><tr><th>Oleada</th><th>Rutas</th><th>Ventana</th><th>Salida</th><th>Tarde</th></tr></thead><tbody>${waves}</tbody></table>
           <h4 style="margin-top:14px">Tiempo de ciclo</h4><ul class="ds-quality">${r.cycle.map((c) => `<li>${c.name}<b>${c.min == null ? "—" : dec(c.min) + " min"}</b></li>`).join("")}</ul></section>
       </div>
       ${hrows ? `<section class="ds-procs ds-report-hours"><h4>Hora a hora</h4><table><thead><tr><th>Hora</th><th title="Carros · inducción · stow · problem solve al empezar la hora">Plantilla C·I·S·PS</th><th>Inducidos</th><th>A sacas</th><th>UPH stow</th><th>Pick</th><th title="Clasificados al acabar la hora frente al plan">vs plan</th></tr></thead><tbody>${hrows}</tbody></table></section>` : ""}`;

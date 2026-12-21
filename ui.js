@@ -43,6 +43,10 @@
     pauseBtn.textContent = "❚❚ Pausa"; pauseBtn.setAttribute("aria-pressed", "false");
     reportShown = false;
     $("#ds-scenario-desc").textContent = scenario().desc;
+    // ciclos de salida del día: este turno saca uno de ellos
+    const cyc = E.SH.cycle, leads = S.plan.leads.filter((x) => x.supervisors + x.managers);
+    $("#ds-cycles").innerHTML = (L.cycles || []).map((c) => `<span class="${c.name === cyc ? "is-on" : ""}">${esc(c.name)} <b>${c.at}</b></span>`).join("") +
+      (leads.length ? `<span class="ds-cycles-leads">Mandos: ${leads.map((x) => `${x.team} ${[x.supervisors ? x.supervisors + " sup." : "", x.managers ? x.managers + " mgr." : ""].filter(Boolean).join(" + ")}`).join(" · ")}</span>` : "");
     ready = true; slotSig = null; atSig = null;
     renderDetail(); renderLog(); renderKpis(); renderHours();
   }
@@ -746,6 +750,11 @@
       ctx.fillStyle = col; ctx.globalAlpha = 0.3; ctx.fillRect(X(wv.at - SH.pickLead), by, X(wv.at) - X(wv.at - SH.pickLead), 6);
       ctx.globalAlpha = 1; ctx.fillRect(X(wv.at), by - 2, X(wv.deadline) - X(wv.at), 10);
       ctx.fillStyle = C.fg; ctx.textBaseline = "bottom"; ctx.fillText("O" + wv.n, X(wv.at + SH.loadWindow / 2), by - 4); ctx.textBaseline = "top";
+    }
+    // nombre del ciclo que sale en este turno, encima de sus oleadas
+    if (SH.cycle && S.plan.waves.length) {
+      const w0 = S.plan.waves[0].at, w1 = Math.max(...S.plan.waves.map((w) => w.deadline));
+      ctx.fillStyle = C.muted; ctx.textBaseline = "bottom"; ctx.fillText(SH.cycle, X((w0 + w1) / 2), by - 16); ctx.textBaseline = "top";
     }
     // camiones
     for (const pt of S.plan.trucks) {

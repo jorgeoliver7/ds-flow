@@ -14,7 +14,7 @@
       target: ".ds-map-wrap", at: "01:40",
       before: (a) => { a.view("station"); a.setScenario("personal"); a.setCtab("search"); },
       title: "Un turno de noche, de principio a fin",
-      body: "Esta es la estación: los camiones atracan arriba, lo descargado va a la zona de carros y a inducción, el conveyor lo lleva a los tres pasillos de sacas y, por la mañana, se recoge por rutas y sale en furgonetas desde el yard. Para la demo cargo el escenario \"Falta de personal\": hoy faltan tres personas en stow y tres en pick.",
+      body: "Esta es la estación: los camiones atracan arriba, lo descargado va a la zona de carros y a inducción, el conveyor lo lleva a los tres pasillos de sacas y, por la mañana, se recoge por rutas y sale en furgonetas desde el yard. Para la demo cargo el escenario \"Falta de personal\": hoy faltan cuatro personas en stow y cuatro en pick.",
     },
     {
       target: ".ds-shift-wrap",
